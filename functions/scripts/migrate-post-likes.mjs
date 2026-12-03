@@ -17,13 +17,22 @@
 import { createRequire } from "node:module";
 
 const require = createRequire(new URL("../package.json", import.meta.url));
-const { initializeApp } = require("firebase-admin/app");
+const { applicationDefault, initializeApp } = require("firebase-admin/app");
 const { getDatabase } = require("firebase-admin/database");
 
 const apply = process.argv.includes("--apply");
 const projectId = process.env.GCLOUD_PROJECT ?? "ascend-app-6e800";
 const databaseURL = process.env.DATABASE_URL
   ?? "https://ascend-app-6e800-default-rtdb.asia-southeast1.firebasedatabase.app";
+if (!process.env.FIREBASE_DATABASE_EMULATOR_HOST) {
+  // Without this check the database client retries a missing login forever.
+  try {
+    await applicationDefault().getAccessToken();
+  } catch (e) {
+    console.error(`No Google Cloud login: run \`gcloud auth application-default login\` first.\n(${e.message})`);
+    process.exit(1);
+  }
+}
 initializeApp({ projectId, databaseURL });
 const db = getDatabase();
 
