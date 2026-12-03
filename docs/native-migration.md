@@ -105,8 +105,9 @@ and write. Field names are exact.
   - Lists must query `where("memberMap.<uid>", in: [true, false])`; the rules reject anything wider.
 
 **Realtime Database**
-- `posts/{postId}`: `postId`, `title`, `description`, `userId`, `timestamp` (server), `location`, `type` (`Images` | `Video`), `imageURLs[]` or `videoURL`, `likes[]`
-  - `comments/{id}`: `comment`, `userId`, `timestamp`
+- `posts/{postId}`: `postId`, `title` (≤ 100), `description` (≤ 2000), `userId`, `timestamp` (server), `location`, `type` (`Images` | `Video`), `imageURLs[]` or `videoURL`. Only the author writes these; `userId` and `timestamp` never change, and no other fields are accepted. Edit a post with `update` on its fields.
+  - `likes/{uid}: true`: each user sets or removes only their own key. (The Flutter app kept a `likes[]` list of uids that anyone could rewrite; `functions/scripts/migrate-post-likes.mjs` converts it.)
+  - `comments/{id}`: `comment` (1–2000), `userId`, `timestamp` (server). Written once by the commenter; deleted by the commenter or the post's author.
 
 **Storage**: `users/<uid>.jpeg` (profile picture), `posts/<postId>/<file>`, `chatImages/<file>`, `group_chats/<chatId>/<file>`
 
@@ -164,8 +165,10 @@ are told to use Google), email shown read-only (the Flutter app let you edit
 a copy that changed nothing), side menu with sign-out. "Your events" and
 "Your groups" open placeholders until M5/M6. Unit tests: Android 24,
 iOS 24 in total. Before M2 ships:
-- Deploy `database.rules.json`: the posts grid queries `posts` by `userId`,
-  which now has an index (`firebase deploy --only database`).
+- Deploy `database.rules.json` (`firebase deploy --only database`): the posts
+  grid queries `posts` by `userId`, which now has an index, and likes become
+  one key per user. Run `node functions/scripts/migrate-post-likes.mjs --apply`
+  straight after, so existing likes match the new shape.
 - A pass on Android against the emulators and on real devices.
 
 **M3 – Social feed** (6)
@@ -201,7 +204,7 @@ listings, release.
 ## 5. Testing
 
 - **Unit**: view models and repositories (JUnit + Turbine on Android, Swift Testing on iOS), including the venue search ranking (port the cases from the old Flutter `test/venue_index_test.dart`, in git history).
-- **Backend**: `rules-tests/` (`cd rules-tests && npm install && npm test`, JDK 21): Firestore rules, the points function and the profile migration against the emulators. To run in CI. These protect both apps at once.
+- **Backend**: `rules-tests/` (`cd rules-tests && npm install && npm test`, JDK 21): Firestore and Realtime Database rules, the points function and both migrations against the emulators. To run in CI. These protect both apps at once.
 - **UI**: Compose UI tests and XCUITest for the main flow per milestone (sign in → create event → request to join → approve → chat).
 - **Emulators**: debug builds can use the Firebase emulators (ports from `firebase.json`; Firestore is on 8085).
   1. `firebase emulators:start --only auth,firestore,database,storage --project ascend-app-6e800` (JDK 21)

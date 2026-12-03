@@ -6,17 +6,36 @@
       ".read": "auth != null",
       ".indexOn": ["timestamp", "userId"],
       "$postId": {
-        ".write": "auth != null && ((!data.exists() && newData.child('userId').val() === auth.uid) || (data.child('userId').val() === auth.uid && (!newData.exists() || newData.child('userId').val() === auth.uid)))",
-        ".validate": "!newData.exists() || newData.hasChildren(['userId', 'timestamp', 'type'])",
+        ".write": "auth != null && (data.exists() ? data.child('userId').val() === auth.uid : newData.child('userId').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['postId', 'userId', 'timestamp', 'type'])",
+        "postId": { ".validate": "newData.val() === $postId" },
+        "userId": { ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === auth.uid" },
+        "timestamp": { ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now" },
+        "title": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "description": { ".validate": "newData.isString() && newData.val().length <= 2000" },
+        "location": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "type": { ".validate": "newData.val() === 'Images' || newData.val() === 'Video'" },
+        "imageURLs": {
+          "$index": { ".validate": "newData.isString() && newData.val().length <= 2000" }
+        },
+        "videoURL": { ".validate": "newData.isString() && newData.val().length <= 2000" },
         "likes": {
-          ".write": "auth != null && data.parent().exists()"
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('posts').child($postId).child('userId').exists()",
+            ".validate": "newData.val() === true && ($uid === auth.uid || data.val() === true)"
+          }
         },
         "comments": {
           "$commentId": {
-            ".write": "auth != null && ((!data.exists() && newData.child('userId').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('userId').val() === auth.uid || data.parent().parent().child('userId').val() === auth.uid)))",
-            ".validate": "!newData.exists() || (newData.hasChildren(['comment', 'userId', 'timestamp']) && newData.child('comment').isString() && newData.child('comment').val().length <= 2000)"
+            ".write": "auth != null && ((!data.exists() && newData.child('userId').val() === auth.uid && root.child('posts').child($postId).child('userId').exists()) || (data.exists() && !newData.exists() && (data.child('userId').val() === auth.uid || root.child('posts').child($postId).child('userId').val() === auth.uid)))",
+            ".validate": "newData.hasChildren(['comment', 'userId', 'timestamp'])",
+            "comment": { ".validate": "data.exists() ? newData.val() === data.val() : newData.isString() && newData.val().length > 0 && newData.val().length <= 2000" },
+            "userId": { ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === auth.uid" },
+            "timestamp": { ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now" },
+            "$other": { ".validate": false }
           }
-        }
+        },
+        "$other": { ".validate": false }
       }
     }
   }
