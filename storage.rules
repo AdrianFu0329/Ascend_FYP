@@ -1,0 +1,56 @@
+rules_version = '2';
+
+// Starter Storage rules for Ascend. Reads go through download URLs, which
+// carry their own token; these rules gate direct SDK access and uploads.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isImage(maxMb) {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < maxMb * 1024 * 1024;
+    }
+    function isImageOrVideo(maxMb) {
+      return request.resource.contentType.matches('(image|video)/.*')
+        && request.resource.size < maxMb * 1024 * 1024;
+    }
+
+    // Profile pictures: users/<uid>.jpeg (written) and users/<uid>.png (read).
+    match /users/{fileName} {
+      allow read: if signedIn();
+      allow write: if signedIn()
+        && fileName.matches(request.auth.uid + '\\.(jpeg|jpg|png)')
+        && (request.resource == null || isImage(5));
+    }
+
+    // Post media: posts/<postId>/<file>. The post lives in Realtime Database,
+    // which Storage rules cannot read, so ownership is not checked here.
+    match /posts/{postId}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && isImageOrVideo(100);
+      allow delete: if signedIn();
+    }
+
+    // Images sent in direct chats.
+    match /chatImages/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && isImage(10);
+    }
+
+    // Group chat pictures and images: members only.
+    match /group_chats/{chatId}/{fileName} {
+      allow read, write: if signedIn()
+        && request.auth.uid in
+           firestore.get(/databases/(default)/documents/group_chats/$(chatId)).data.memberMap
+        && (request.resource == null || isImage(10));
+    }
+
+    // Static posters (events/, groups/, notification_posters/) are read
+    // through tokened URLs; nobody uploads them from the app.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

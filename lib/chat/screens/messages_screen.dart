@@ -93,7 +93,9 @@ class _MessagesScreenState extends State<MessagesScreen>
 
     final groupChatsStream = FirebaseFirestore.instance
         .collection('group_chats')
-        .orderBy('timestamp', descending: true)
+        // Only chats this user belongs to; security rules reject wider queries.
+        // Sorted below together with the direct chats.
+        .where('memberMap.${currentUser!.uid}', whereIn: [true, false])
         .snapshots()
         .map((querySnapshot) => querySnapshot.docs
             .where((doc) =>

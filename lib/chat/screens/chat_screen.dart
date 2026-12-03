@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ascend_fyp/chat/service/chat_service.dart';
 import 'package:ascend_fyp/chat/widgets/chat_bubble.dart';
-import 'package:ascend_fyp/database/firebase_notifications.dart';
 import 'package:ascend_fyp/general%20widgets/profile_pic.dart';
 import 'package:ascend_fyp/navigation/animation/sliding_nav.dart';
 import 'package:ascend_fyp/profile/screens/details/user_profile_screen.dart';
@@ -109,12 +108,6 @@ class _ChatScreenState extends State<ChatScreen> {
       message,
       widget.chatRoomId,
     );
-    FirebaseNotifications.sendNotificaionToSelectedDriver(
-      widget.receiverFcmToken,
-      "Message",
-      "${currentUser.displayName}: $message",
-      'chat',
-    );
 
     _scrollToEnd();
   }
@@ -125,12 +118,6 @@ class _ChatScreenState extends State<ChatScreen> {
       widget.receiverUserId,
       imageUrl,
       widget.chatRoomId,
-    );
-    FirebaseNotifications.sendNotificaionToSelectedDriver(
-      widget.receiverFcmToken,
-      "Image",
-      "${currentUser.displayName} sent an image",
-      'chat',
     );
 
     _scrollToEnd();

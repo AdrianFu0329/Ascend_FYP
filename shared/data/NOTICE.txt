@@ -1,0 +1,18 @@
+sports_venues_my.json
+
+Built by tool/build_sports_venues.py from the Overture Maps Foundation's
+"places" and "divisions" datasets (https://overturemaps.org).
+
+Places data: Overture Maps Foundation, licensed under the Community Data
+License Agreement – Permissive, Version 2.0 (CDLA-Permissive-2.0,
+https://cdla.dev/permissive-2-0/). Some records come from contributors under
+compatible terms (Meta, Microsoft, Foursquare: Apache-2.0; AllThePlaces: CC0).
+Records sourced from OpenStreetMap are excluded from this file.
+
+State boundaries: Overture Maps Foundation divisions, which include data
+© OpenStreetMap contributors, available under the Open Database License
+(ODbL, https://opendatacommons.org/licenses/odbl/). Only the state name
+of each venue is derived from them.
+
+The app also searches OpenStreetMap through Photon (https://photon.komoot.io):
+© OpenStreetMap contributors, ODbL.

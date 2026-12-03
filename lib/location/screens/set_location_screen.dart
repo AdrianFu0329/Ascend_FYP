@@ -1,8 +1,7 @@
+import 'dart:async';
+
 import 'package:ascend_fyp/location/service/Geolocation.dart';
-import 'package:ascend_fyp/models/location_autocomplete_prediction.dart';
-import 'package:ascend_fyp/models/constants.dart';
-import 'package:ascend_fyp/models/place_autocomplete_response.dart';
-import 'package:ascend_fyp/network/network_utils.dart';
+import 'package:ascend_fyp/location/service/place_search.dart';
 import 'package:ascend_fyp/location/widgets/location_list_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -21,34 +20,62 @@ class SetLocationScreen extends StatefulWidget {
 class _SetLocationScreenState extends State<SetLocationScreen> {
   Map<String, dynamic> locationData = {};
   TextEditingController locationController = TextEditingController();
-  List<AutocompletePrediction> placePredictions = [];
+  List<String> placePredictions = [];
   GeoLocation geoLocation = GeoLocation();
   bool noResultsFound = false; // Flag to check if no results were found
 
-  void placeAutocomplete(String query) async {
-    Uri uri = Uri.https(
-      "maps.googleapis.com",
-      'maps/api/place/autocomplete/json',
-      {
-        "input": query,
-        "key": placesAPIKey,
-      },
-    );
-    String? response = await NetworkUtils.fetchUri(uri);
+  // Typing waits this long before searching, to respect Photon's fair use.
+  static const Duration _debounce = Duration(milliseconds: 400);
+  Timer? _debounceTimer;
+  int _searchSeq = 0; // drops answers to queries the user has typed past
+  Position? _bias; // last known position, to rank nearby places first
 
-    if (response != null) {
-      PlaceAutocompleteResponse result =
-          PlaceAutocompleteResponse.parseAutocompleteResults(response);
+  @override
+  void initState() {
+    super.initState();
+    Geolocator.getLastKnownPosition()
+        .then((p) => _bias = p)
+        .catchError((_) => null);
+  }
+
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    locationController.dispose();
+    super.dispose();
+  }
+
+  void placeAutocomplete(String query) {
+    _debounceTimer?.cancel();
+    if (query.trim().length < 3) {
+      _searchSeq++;
       setState(() {
-        if (result.predictions != null && result.predictions!.isNotEmpty) {
-          placePredictions = result.predictions!;
-          noResultsFound = false; // Reset the flag if predictions are found
-        } else {
-          placePredictions = [];
-          noResultsFound = true; // Set the flag if no predictions are found
-        }
+        placePredictions = [];
+        noResultsFound = false;
       });
+      return;
     }
+    _debounceTimer = Timer(_debounce, () => _runSearch(query));
+  }
+
+  Future<void> _runSearch(String query) async {
+    final seq = ++_searchSeq;
+    List<String> results;
+    try {
+      results = await PlaceSearch.search(
+        query,
+        lat: _bias?.latitude,
+        lon: _bias?.longitude,
+      );
+    } catch (e) {
+      debugPrint('Place search failed: $e');
+      results = const [];
+    }
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      placePredictions = results;
+      noResultsFound = results.isEmpty;
+    });
   }
 
   Future<void> selectLocation(String location) async {
@@ -200,10 +227,19 @@ class _SetLocationScreenState extends State<SetLocationScreen> {
                             selectLocation(selectedLocation);
                           });
                         },
-                        location: placePredictions[index].description!,
+                        location: placePredictions[index],
                       ),
                     ),
-                  )
+                  ),
+            // Attribution required by OpenStreetMap (ODbL) and Overture.
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                PlaceSearch.attribution,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ),
           ],
         ),
       ),

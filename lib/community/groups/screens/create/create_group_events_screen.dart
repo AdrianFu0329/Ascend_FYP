@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:ascend_fyp/database/firebase_notifications.dart';
-import 'package:ascend_fyp/getters/user_data.dart';
 import 'package:ascend_fyp/models/constants.dart';
 import 'package:ascend_fyp/location/screens/set_location_screen.dart';
 import 'package:ascend_fyp/general%20widgets/loading.dart';
@@ -372,18 +370,7 @@ class _CreateGroupEventsScreenState extends State<CreateGroupEventsScreen>
             "Event reminder has been set for $eventTitle sports event at $eventLocation at $formattedTime",
           );
 
-          // Send notification to group members
-          for (String members in widget.groupMembers) {
-            final userData = await getUserData(members);
-            final receiverFcmToken = userData['fcmToken'];
-
-            FirebaseNotifications.sendNotificaionToSelectedDriver(
-              receiverFcmToken,
-              "New Community Group Event",
-              "A group event has been created for your community group '${widget.groupName}'.",
-              'group',
-            );
-          }
+          // Group members are notified by the onGroupEventCreated Cloud Function.
         } else {
           debugPrint("Group event data not found");
         }

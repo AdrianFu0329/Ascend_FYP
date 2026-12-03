@@ -1,0 +1,10 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+
+# Firebase config: download from the Firebase console (kept out of git, like firebase_options.dart)
+app/google-services.json

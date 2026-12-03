@@ -4,7 +4,6 @@ import 'package:ascend_fyp/chat/screens/edit_group_chat/edit_group_details.dart'
 import 'package:ascend_fyp/chat/screens/edit_group_chat/edit_members.dart';
 import 'package:ascend_fyp/chat/service/chat_service.dart';
 import 'package:ascend_fyp/chat/widgets/chat_bubble.dart';
-import 'package:ascend_fyp/database/firebase_notifications.dart';
 import 'package:ascend_fyp/general%20widgets/profile_pic.dart';
 import 'package:ascend_fyp/getters/user_data.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -134,33 +133,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       widget.chatRoomId,
     );
 
-    // Get the FCM tokens from the group_chat document
-    DocumentReference grpChatRef = FirebaseFirestore.instance
-        .collection('group_chats')
-        .doc(widget.chatRoomId);
-
-    try {
-      DocumentSnapshot grpChatSnapshot = await grpChatRef.get();
-
-      if (grpChatSnapshot.exists) {
-        Map<String, dynamic> grpChatData =
-            grpChatSnapshot.data() as Map<String, dynamic>;
-        List<String> memberFcmTokens =
-            List<String>.from(grpChatData["memberFcmToken"]);
-
-        // Send notification to each FCM token
-        for (String fcmToken in memberFcmTokens) {
-          FirebaseNotifications.sendNotificaionToSelectedDriver(
-            fcmToken,
-            "Message",
-            "${currentUser.displayName}: $message",
-            'chat',
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint("Failed to send notifications: $e");
-    }
+    // Push to members is sent by the onGroupChatMessageCreated Cloud Function.
     _scrollToEnd();
   }
 
@@ -171,33 +144,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       widget.chatRoomId,
     );
 
-    // Get the FCM tokens from the group_chat document
-    DocumentReference grpChatRef = FirebaseFirestore.instance
-        .collection('group_chats')
-        .doc(widget.chatRoomId);
-
-    try {
-      DocumentSnapshot grpChatSnapshot = await grpChatRef.get();
-
-      if (grpChatSnapshot.exists) {
-        Map<String, dynamic> grpChatData =
-            grpChatSnapshot.data() as Map<String, dynamic>;
-        List<String> memberFcmTokens =
-            List<String>.from(grpChatData["memberFcmToken"]);
-
-        // Send notification to each FCM token
-        for (String fcmToken in memberFcmTokens) {
-          FirebaseNotifications.sendNotificaionToSelectedDriver(
-            fcmToken,
-            "Image",
-            "${currentUser.displayName} sent an image",
-            'chat',
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint("Failed to send notifications: $e");
-    }
+    // Push to members is sent by the onGroupChatMessageCreated Cloud Function.
 
     _scrollToEnd();
   }
@@ -215,7 +162,10 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Future<void> deleteChatsWithoutMessages() async {
     try {
       QuerySnapshot chatSnapshot =
-          await FirebaseFirestore.instance.collection('group_chats').get();
+          await FirebaseFirestore.instance
+          .collection('group_chats')
+          .where('memberMap.${currentUser.uid}', whereIn: [true, false])
+          .get();
       for (DocumentSnapshot chatDoc in chatSnapshot.docs) {
         CollectionReference messagesRef =
             chatDoc.reference.collection('messages');

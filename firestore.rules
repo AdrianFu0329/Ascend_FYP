@@ -1,0 +1,177 @@
+rules_version = '2';
+
+// Starter rules for Ascend, written against the app's current write paths.
+// Cloud Functions use the Admin SDK and are not bound by these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    // The update touches only these top-level fields.
+    function changesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+    // The list in `field` changed only by adding or removing the caller's uid.
+    function togglesOnlySelf(field) {
+      let before = resource.data.get(field, []).toSet();
+      let after = request.resource.data.get(field, []).toSet();
+      return after.difference(before).union(before.difference(after))
+        == [request.auth.uid].toSet();
+    }
+    function groupDoc(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)).data;
+    }
+    function isGroupOwner(groupId) {
+      return signedIn() && groupDoc(groupId).ownerUserId == request.auth.uid;
+    }
+    function isGroupMember(groupId) {
+      return signedIn() && request.auth.uid in groupDoc(groupId).get('memberList', []);
+    }
+    function isGroupChatMember(chatId) {
+      return signedIn() && request.auth.uid in
+        get(/databases/$(database)/documents/group_chats/$(chatId)).data.memberMap;
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      // Profiles are visible to signed-in users. NOTE: this still exposes
+      // email and fcmToken; move those under users/{uid}/private next.
+      allow read: if signedIn();
+      allow create: if isSelf(uid);
+      // Owner edits anything; anyone else may only follow/unfollow (add or
+      // remove their own uid in `followers`).
+      allow update: if isSelf(uid)
+        || (signedIn() && changesOnly(['followers']) && togglesOnlySelf('followers'));
+      allow delete: if false;
+
+      // Direct chats: one copy per participant, keyed by "<sender>_<receiver>".
+      match /chats/{chatId} {
+        allow read, delete: if isSelf(uid);
+        allow create: if isSelf(uid)
+          || (signedIn()
+              && request.resource.data.senderId == request.auth.uid
+              && request.resource.data.receiverId == uid);
+        allow update: if isSelf(uid)
+          || (signedIn() && request.auth.uid in [resource.data.senderId, resource.data.receiverId]);
+
+        match /messages/{msgId} {
+          allow read, delete: if isSelf(uid);
+          // Sender writes into their own copy and into the receiver's copy.
+          allow create: if signedIn()
+            && request.resource.data.senderId == request.auth.uid
+            && (isSelf(uid) || request.resource.data.receiverId == uid);
+          allow update: if false;
+        }
+      }
+
+      // Inbox. Others may drop a notification in, signed as themselves.
+      match /notification/{notificationId} {
+        allow read, update, delete: if isSelf(uid);
+        allow create: if isSelf(uid)
+          || (signedIn() && request.resource.data.requestUserId == request.auth.uid);
+      }
+
+      // Owner's copies of their events/groups; others may only toggle
+      // themselves in requestList (join requests).
+      match /events/{eventId} {
+        allow read: if signedIn();
+        allow create, delete: if isSelf(uid);
+        allow update: if isSelf(uid)
+          || (signedIn() && changesOnly(['requestList']) && togglesOnlySelf('requestList'));
+      }
+      match /groups/{groupId} {
+        allow read: if signedIn();
+        allow create, delete: if isSelf(uid);
+        allow update: if isSelf(uid)
+          || (signedIn() && changesOnly(['requestList']) && togglesOnlySelf('requestList'));
+      }
+
+      match /posts/{postId} {
+        allow read: if signedIn();
+        allow write: if isSelf(uid);
+      }
+    }
+
+    // ---------- public sports events ----------
+    match /events/{eventId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.userId == request.auth.uid
+        || (changesOnly(['requestList']) && togglesOnlySelf('requestList')));
+      // Past events are removed by the deleteOutdatedEvents Cloud Function.
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // ---------- community groups ----------
+    match /groups/{groupId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerUserId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.ownerUserId == request.auth.uid
+        || (changesOnly(['requestList']) && togglesOnlySelf('requestList')));
+      allow delete: if signedIn() && resource.data.ownerUserId == request.auth.uid;
+
+      // Any member can create a group event and manage the events they made.
+      match /events/{eventId} {
+        allow read: if signedIn();
+        allow create: if isGroupMember(groupId)
+          && request.resource.data.userId == request.auth.uid;
+        allow update: if signedIn() && (
+          resource.data.userId == request.auth.uid
+          || isGroupOwner(groupId)
+          || (changesOnly(['requestList']) && togglesOnlySelf('requestList')));
+        allow delete: if signedIn()
+          && (resource.data.userId == request.auth.uid || isGroupOwner(groupId));
+      }
+
+      match /leaderboard/{memberId} {
+        allow read: if signedIn();
+        allow create, delete: if isGroupOwner(groupId);
+        // The owner edits freely. A member marking attendance on their event
+        // may only add the app's 9 points. TODO: award points from a Cloud
+        // Function so members cannot call this directly.
+        allow update: if isGroupOwner(groupId)
+          || (isGroupMember(groupId)
+              && changesOnly(['participationPoints'])
+              && request.resource.data.participationPoints
+                 == resource.data.participationPoints + 9);
+      }
+    }
+
+    // ---------- group chats ----------
+    match /group_chats/{chatId} {
+      // Lists must filter on memberMap.<uid> (see messages_screen.dart).
+      allow read: if signedIn()
+        && resource.data.memberMap[request.auth.uid] in [true, false];
+      allow create: if signedIn()
+        && request.resource.data.memberMap[request.auth.uid] is bool;
+      allow update, delete: if signedIn() && request.auth.uid in resource.data.memberMap;
+
+      match /messages/{msgId} {
+        allow read: if isGroupChatMember(chatId);
+        allow create: if isGroupChatMember(chatId)
+          && request.resource.data.senderId == request.auth.uid;
+        allow delete: if isGroupChatMember(chatId);
+        allow update: if false;
+      }
+    }
+
+    // ---------- legacy Firestore posts (live posts are in Realtime Database) ----------
+    match /posts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

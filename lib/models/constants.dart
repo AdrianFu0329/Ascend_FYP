@@ -1,5 +1,3 @@
-String placesAPIKey = ""; ////Confidential Data; Get permission from author";
-
 // Event Card Posters
 const String eventBadminton =
     "https://firebasestorage.googleapis.com/v0/b/ascend-app-6e800.appspot.com/o/events%2Fbadminton.jpg?alt=media&token=ad40d00a-0a50-4331-84ee-a0b8bc1a9a90";

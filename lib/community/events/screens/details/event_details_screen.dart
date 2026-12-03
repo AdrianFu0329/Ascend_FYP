@@ -1,5 +1,4 @@
 import 'package:ascend_fyp/database/database_service.dart';
-import 'package:ascend_fyp/database/firebase_notifications.dart';
 import 'package:ascend_fyp/location/service/Geolocation.dart';
 import 'package:ascend_fyp/getters/user_data.dart';
 import 'package:ascend_fyp/navigation/animation/sliding_nav.dart';
@@ -211,17 +210,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         .doc(widget.eventId);
     userRef.update({'requestList': widget.requestList});
 
-    try {
-      FirebaseNotifications.sendNotificaionToSelectedDriver(
-        userFcmToken,
-        "A request has been made to join your sports event!",
-        "${currentUser.displayName} has requested to join your sports event '${widget.eventTitle}'. You may contact the user and approve or deny his request below.",
-        null,
-      );
-      debugPrint("Notification success");
-    } catch (e) {
-      debugPrint("Notification failed: $e");
-    }
+    // The owner is notified by the onEventJoinRequestCreated Cloud Function.
   }
 
   @override

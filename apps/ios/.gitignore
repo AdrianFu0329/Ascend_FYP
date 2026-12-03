@@ -1,0 +1,7 @@
+Ascend.xcodeproj/
+DerivedData/
+xcuserdata/
+.build/
+
+# Firebase config: download from the Firebase console (kept out of git)
+Ascend/Resources/GoogleService-Info.plist

@@ -22,7 +22,6 @@ class _EventScreenState extends State<EventScreen> {
   @override
   void initState() {
     super.initState();
-    deleteOutdatedEvents();
     getCurrentLocation().then((position) {
       setState(() {
         currentPosition = position;
@@ -36,48 +35,8 @@ class _EventScreenState extends State<EventScreen> {
         desiredAccuracy: LocationAccuracy.high);
   }
 
-  Future<void> deleteOutdatedEvents() async {
-    try {
-      DateTime now = DateTime.now();
-      CollectionReference eventsRef =
-          FirebaseFirestore.instance.collection('events');
-      QuerySnapshot snapshot = await eventsRef.get();
-      WriteBatch batch = FirebaseFirestore.instance.batch();
-
-      for (DocumentSnapshot doc in snapshot.docs) {
-        Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-        DateTime eventDate = DateTime.parse(data['date'] as String);
-        final timeString = data['endTime'] as String;
-        final timeParts = timeString.split(":");
-        int hour = int.parse(timeParts[0]);
-        int minute = int.parse(timeParts[1].substring(0, 2));
-
-        if (timeString.contains("PM") && hour != 12) {
-          hour += 12;
-        } else if (timeString.contains("AM") && hour == 12) {
-          hour = 0;
-        }
-        DateTime eventEndTime = DateTime(
-            eventDate.year, eventDate.month, eventDate.day, hour, minute);
-        DateTime eventDateTime = DateTime(
-          eventDate.year,
-          eventDate.month,
-          eventDate.day,
-          eventEndTime.hour,
-          eventEndTime.minute,
-        );
-
-        if (eventDateTime.isBefore(now)) {
-          batch.delete(doc.reference);
-        }
-      }
-
-      await batch.commit();
-      debugPrint('Outdated events deleted successfully.');
-    } catch (e) {
-      debugPrint('Error deleting outdated events: $e');
-    }
-  }
+  // Past events are removed by the deleteOutdatedEvents scheduled Cloud
+  // Function; clients may no longer delete events they do not own.
 
   Future<List<DocumentSnapshot>> fetchAndSortEvents() async {
     var eventsSnapshot =
