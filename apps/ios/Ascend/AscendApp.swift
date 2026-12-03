@@ -14,6 +14,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         FirebaseApp.configure()
+        #if DEBUG
+        if FirebaseEmulators.requested { FirebaseEmulators.connect() }
+        #endif
         env = AppEnvironment()
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = self

@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tsc.ascend.ui.notifications.NotificationPrompt
 import com.tsc.ascend.ui.theme.AccentRed
 import com.tsc.ascend.ui.theme.AscendTheme
@@ -35,8 +33,7 @@ import com.tsc.ascend.ui.theme.Muted
 @Composable
 fun AppShell(
     startTab: Tab = Tab.Home,
-    displayName: String? = null,
-    onSignOut: () -> Unit = {},
+    profileTab: @Composable () -> Unit = {},
 ) {
     var selected by rememberSaveable { mutableStateOf(startTab) }
 
@@ -69,17 +66,12 @@ fun AppShell(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            NotificationPrompt()
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (selected == Tab.Profile) {
-                    // Placeholder until M2 (profile): enough to test sign-in and sign-out.
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(displayName ?: "Signed in", style = MaterialTheme.typography.titleLarge)
-                        OutlinedButton(onClick = onSignOut, modifier = Modifier.padding(top = 16.dp)) {
-                            Text("Sign out")
-                        }
-                    }
-                } else {
+            if (selected == Tab.Profile) {
+                profileTab()
+            } else {
+                if (selected == Tab.Home) NotificationPrompt()
+                // Placeholders until their milestones.
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(stringResource(selected.label), style = MaterialTheme.typography.titleLarge)
                 }
             }

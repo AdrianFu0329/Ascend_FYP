@@ -4,7 +4,7 @@
     ".write": false,
     "posts": {
       ".read": "auth != null",
-      ".indexOn": ["timestamp"],
+      ".indexOn": ["timestamp", "userId"],
       "$postId": {
         ".write": "auth != null && ((!data.exists() && newData.child('userId').val() === auth.uid) || (data.child('userId').val() === auth.uid && (!newData.exists() || newData.child('userId').val() === auth.uid)))",
         ".validate": "!newData.exists() || newData.hasChildren(['userId', 'timestamp', 'type'])",

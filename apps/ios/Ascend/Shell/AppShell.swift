@@ -4,26 +4,12 @@ import SwiftUI
 /// until its milestone (docs/native-migration.md, section 4).
 struct AppShell: View {
     @Bindable var env: AppEnvironment
-    let displayName: String?
     @State private var selection: Tab = .home
 
     var body: some View {
         TabView(selection: $selection) {
             ForEach(Tab.allCases) { tab in
-                NavigationStack {
-                    ZStack {
-                        Color.ascendBackground.ignoresSafeArea()
-                        VStack(spacing: 16) {
-                            Text(tab.title)
-                                .font(.ascendTitle)
-                                .foregroundStyle(Color.ascendCream)
-                            if tab == .profile { profilePlaceholder }
-                        }
-                    }
-                    .safeAreaInset(edge: .top) { if tab == .home { NotificationPrompt() } }
-                    .navigationTitle(tab.title)
-                    .toolbarBackground(Color.ascendSurface, for: .navigationBar)
-                }
+                content(for: tab)
                 .tabItem { Label(tab.title, systemImage: tab.symbol) }
                 .tag(tab)
             }
@@ -35,13 +21,24 @@ struct AppShell: View {
         }
     }
 
-    private var profilePlaceholder: some View {
-        VStack(spacing: 12) {
-            Text("Signed in" + (displayName.map { " as \($0)" } ?? ""))
-                .font(.ascendBody)
-                .foregroundStyle(Color.ascendMuted)
-            Button("Sign out") { Task { await env.auth.signOut() } }
-                .buttonStyle(.bordered)
+    @ViewBuilder
+    private func content(for tab: Tab) -> some View {
+        if tab == .profile {
+            ProfileTab(service: env.profiles) { Task { await env.auth.signOut() } }
+                .id(env.profiles.myUid) // a different account gets a fresh tab
+        } else {
+            // Placeholders until their milestones.
+            NavigationStack {
+                ZStack {
+                    Color.ascendBackground.ignoresSafeArea()
+                    Text(tab.title)
+                        .font(.ascendTitle)
+                        .foregroundStyle(Color.ascendCream)
+                }
+                .safeAreaInset(edge: .top) { if tab == .home { NotificationPrompt() } }
+                .navigationTitle(tab.title)
+                .toolbarBackground(Color.ascendSurface, for: .navigationBar)
+            }
         }
     }
 }

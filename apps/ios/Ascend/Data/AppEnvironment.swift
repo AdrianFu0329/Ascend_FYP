@@ -7,6 +7,7 @@ import SwiftUI
 final class AppEnvironment {
     let pushTokens = PushTokens()
     let auth: FirebaseAuthService
+    let profiles = FirebaseProfileService()
     private(set) var session: Session = .loading
     /// The tab a tapped push notification asked for (data.type), consumed by AppShell.
     var requestedTab: Tab?

@@ -3,6 +3,7 @@ package com.tsc.ascend.ui.root
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -10,6 +11,7 @@ import com.tsc.ascend.AppContainer
 import com.tsc.ascend.data.auth.Session
 import com.tsc.ascend.ui.auth.AuthFlow
 import com.tsc.ascend.ui.auth.AuthViewModel
+import com.tsc.ascend.ui.profile.ProfileTab
 import com.tsc.ascend.ui.shell.AppShell
 import com.tsc.ascend.ui.shell.Tab
 import kotlinx.coroutines.flow.StateFlow
@@ -28,8 +30,10 @@ fun AscendRoot(container: AppContainer, session: StateFlow<Session>, startTab: T
             LaunchedEffect(s.uid) { runCatching { container.pushTokens.sync(s.uid) } }
             AppShell(
                 startTab = startTab,
-                displayName = s.displayName,
-                onSignOut = { scope.launch { container.auth.signOut() } },
+                profileTab = {
+                    // Keyed by uid: a different account gets a fresh profile tab.
+                    key(s.uid) { ProfileTab(container.profiles, onSignOut = { scope.launch { container.auth.signOut() } }) }
+                },
             )
         }
     }

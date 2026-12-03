@@ -1,7 +1,8 @@
 # Ascend: moving from Flutter to two native apps
 
-Status: M0 done; M1 (account) built on both platforms, not yet tried against
-real accounts. Written 2026-12-03.
+Status: M0 done; M1 (account) and M2 (profile) built on both platforms. M2
+checked on the iOS simulator against the emulators; neither tried against
+real accounts yet. Written 2026-12-03.
 
 Ascend becomes two separate apps: **Android in Kotlin + Jetpack Compose** and
 **iOS in Swift + SwiftUI**. Nothing is shared at the code level. What both
@@ -137,7 +138,7 @@ password, Google Sign-In, FCM token registration, notification permission.
 *M1 state (2026-12-03):* sign in, register (verification email, then back to
 sign-in with the email filled in), resend verification (sent *before* signing
 out, which the Flutter app gets wrong), forgot password, Google Sign-In,
-notification prompt, FCM token saved to `users/{uid}.fcmToken` and cleared on
+notification prompt, FCM token saved to `users/{uid}/private/account` and cleared on
 sign-out, push tap opens the tab `data.type` names. Unit tests: Android 12,
 iOS 13. Still needed before M1 ships:
 - iOS push: upload an APNs auth key to Firebase (Project settings → Cloud
@@ -151,6 +152,21 @@ iOS 13. Still needed before M1 ships:
 Profile, other user's profile, follow/unfollow, followers/following lists,
 edit profile, profile details, change picture, change password, side menu,
 user's posts.
+
+*M2 state (2026-12-03):* your profile and other users' (picture, counts, bio,
+3-column posts grid with a video marker), follow/unfollow (optimistic, and
+written to both users with `arrayUnion`/`arrayRemove`, so it no longer
+overwrites the whole array as the Flutter app did), followers/following tabs,
+edit name and bio (30 and 150 characters), change picture (scaled to 1024 px
+JPEG at `users/<uid>.jpeg`, then `photoURL` and the Auth profile updated),
+change password (asks for the current password first; Google-only accounts
+are told to use Google), email shown read-only (the Flutter app let you edit
+a copy that changed nothing), side menu with sign-out. "Your events" and
+"Your groups" open placeholders until M5/M6. Unit tests: Android 24,
+iOS 24 in total. Before M2 ships:
+- Deploy `database.rules.json`: the posts grid queries `posts` by `userId`,
+  which now has an index (`firebase deploy --only database`).
+- A pass on Android against the emulators and on real devices.
 
 **M3 – Social feed** (6)
 Home feed (paginated, unlike the Flutter version), post details with image
@@ -187,7 +203,10 @@ listings, release.
 - **Unit**: view models and repositories (JUnit + Turbine on Android, Swift Testing on iOS), including the venue search ranking (port the cases from the old Flutter `test/venue_index_test.dart`, in git history).
 - **Backend**: `rules-tests/` (`cd rules-tests && npm install && npm test`, JDK 21): Firestore rules, the points function and the profile migration against the emulators. To run in CI. These protect both apps at once.
 - **UI**: Compose UI tests and XCUITest for the main flow per milestone (sign in → create event → request to join → approve → chat).
-- **Emulators**: both apps can point at the Firebase emulators in debug builds.
+- **Emulators**: debug builds can use the Firebase emulators (ports from `firebase.json`; Firestore is on 8085).
+  1. `firebase emulators:start --only auth,firestore,database,storage --project ascend-app-6e800` (JDK 21)
+  2. `node tool/seed-emulators.mjs` (after `npm install` in `rules-tests/`): four accounts, `test1@ascend.test` to `test4@ascend.test` (password in the script), with profiles, follows and posts.
+  3. Android: `./gradlew installDebug -Pascend.emulators=true` (the emulator reaches the host at 10.0.2.2). iOS: launch with the argument `-useFirebaseEmulators YES` (scheme → Run → Arguments, or `xcrun simctl launch <device> com.tsc.ascend -useFirebaseEmulators YES`).
 
 ---
 

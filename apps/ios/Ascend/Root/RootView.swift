@@ -12,8 +12,8 @@ struct RootView: View {
                 SplashView()
             case .signedOut:
                 AuthFlow(auth: env.auth)
-            case .signedIn(_, let name):
-                AppShell(env: env, displayName: name)
+            case .signedIn:
+                AppShell(env: env)
             }
         }
         .animation(.default, value: env.session)

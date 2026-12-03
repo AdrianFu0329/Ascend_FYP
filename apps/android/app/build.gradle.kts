@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
 }
 
@@ -18,9 +19,15 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    buildTypes.getByName("debug") {
+        // ./gradlew installDebug -Pascend.emulators=true points the debug app at
+        // the local Firebase emulators (tool/seed-emulators.mjs fills them).
+        buildConfigField("boolean", "USE_EMULATORS", (findProperty("ascend.emulators") == "true").toString())
+    }
 
     buildTypes {
         release {
+            buildConfigField("boolean", "USE_EMULATORS", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -34,6 +41,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Shared with iOS: the Overture sports-venue data (shared/data, built by
@@ -64,6 +72,10 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play.services)
     implementation(libs.googleid)
+    implementation(libs.navigation.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
+    implementation(libs.serialization.core)
 
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
