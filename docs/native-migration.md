@@ -88,7 +88,8 @@ Describes the data the old Flutter app wrote and the native apps read
 and write. Field names are exact.
 
 **Firestore**
-- `users/{uid}`: `displayName`, `email`, `photoURL`, `description`, `followers[]`, `following[]`, `fcmToken`
+- `users/{uid}` (public profile): `displayName`, `photoURL`, `description`, `followers[]`, `following[]`. Never `email` or `fcmToken`: the rules reject them.
+  - `private/account`: `email`, `fcmToken`. Owner and Cloud Functions only. Older profiles are moved here by `functions/scripts/migrate-private-profiles.mjs`.
   - `chats/{chatId}` (chatId = `<senderUid>_<receiverUid>`, one copy per participant): `senderId`, `receiverId`, `timestamp`, `senderRead`, `receiverRead`
     - `messages/{id}`: `senderId`, `receiverId`, `message` (text or image URL), `timestamp`, `type` (`text` | `image`). Written into **both** participants' copies.
   - `notification/{id}`: `type` (`Events` | `Groups` | `General`), `title`, `message`, `requestUserId` (always the sender), `ownerUserId`, `eventId`, `groupId`, `timestamp`, ...
@@ -96,7 +97,8 @@ and write. Field names are exact.
 - `events/{id}`: `eventId`, `userId` (owner), `title`, `participants`, `fees`, `date` (`yyyy-MM-dd`), `startTime`/`endTime` (`HH:mm`), `location` (`"<name>, <country>"`), `sports`, `posterURL`, `requestList[]`, `acceptedList[]`, `attendanceList[]`, `isOther`, `timestamp`
 - `groups/{id}`: `groupId`, `name`, `participants`, `ownerUserId`, `sports`, `posterURL`, `requestList[]`, `memberList[]`, `isOther`, `timestamp`
   - `events/{id}`: as events, plus `groupId`, `isGroupEvent: true`
-  - `leaderboard/{uid}`: `userId`, `role`, `dateJoined`, `participationPoints` (+9 per attended event)
+  - `leaderboard/{uid}`: `userId`, `role`, `dateJoined`, `participationPoints` (created at 0; +9 per attended event, awarded only by the `onGroupEventAttendanceChanged` function when the organiser updates the event's `attendanceList`; unticking takes the 9 back)
+  - `events/{id}/pointAwards/{uid}`: server-only record of each award
 - `group_chats/{id}`: `groupChatName`, `memberMap` {uid: hasRead}, `memberFCMToken[]` (legacy, unused by the server), `groupPictureUrl`, `timestamp`, `type: "group"`
   - `messages/{id}`: `senderId`, `message`, `timestamp`, `type` (`text` | `image` | `system`)
   - Lists must query `where("memberMap.<uid>", in: [true, false])`; the rules reject anything wider.
@@ -183,7 +185,7 @@ listings, release.
 ## 5. Testing
 
 - **Unit**: view models and repositories (JUnit + Turbine on Android, Swift Testing on iOS), including the venue search ranking (port the cases from the old Flutter `test/venue_index_test.dart`, in git history).
-- **Backend**: rules tests against the emulators (`@firebase/rules-unit-testing`), run in CI. These protect both apps at once.
+- **Backend**: `rules-tests/` (`cd rules-tests && npm install && npm test`, JDK 21): Firestore rules, the points function and the profile migration against the emulators. To run in CI. These protect both apps at once.
 - **UI**: Compose UI tests and XCUITest for the main flow per milestone (sign in → create event → request to join → approve → chat).
 - **Emulators**: both apps can point at the Firebase emulators in debug builds.
 

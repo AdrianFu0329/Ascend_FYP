@@ -10,7 +10,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { logger } from "firebase-functions";
 import { setGlobalOptions } from "firebase-functions/v2";
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 
 initializeApp();
@@ -35,25 +35,42 @@ async function displayName(uid: string): Promise<string> {
 }
 
 /**
+ * users/{uid}/private/account: the parts of a profile only its owner (and
+ * this server) may read, i.e. email and fcmToken.
+ */
+export function privateAccount(uid: string) {
+  return db.collection("users").doc(uid).collection("private").doc("account");
+}
+
+function usableToken(token: unknown): token is string {
+  return typeof token === "string" && token !== "" && token !== "Unknown";
+}
+
+/**
  * Sends one push to every listed user that has an fcmToken, and clears
- * tokens FCM reports as no longer registered.
+ * tokens FCM reports as no longer registered. Tokens live in the private
+ * account doc; users/{uid}.fcmToken is read only for profiles not yet moved
+ * by scripts/migrate-private-profiles.
  */
 async function pushToUsers(uids: string[], push: Push): Promise<void> {
   const unique = [...new Set(uids)].filter((u) => u);
   if (unique.length === 0) return;
 
-  const refs = unique.map((uid) => db.collection("users").doc(uid));
-  const snaps = await db.getAll(...refs);
+  const [privates, publics] = await Promise.all([
+    db.getAll(...unique.map(privateAccount)),
+    db.getAll(...unique.map((uid) => db.collection("users").doc(uid))),
+  ]);
 
   const tokens: string[] = [];
   const ownerOfToken = new Map<string, string>();
-  for (const snap of snaps) {
-    const token = snap.get("fcmToken");
-    if (typeof token === "string" && token !== "" && token !== "Unknown") {
+  unique.forEach((uid, i) => {
+    const fromPrivate = privates[i].get("fcmToken");
+    const token = usableToken(fromPrivate) ? fromPrivate : publics[i].get("fcmToken");
+    if (usableToken(token) && !ownerOfToken.has(token)) {
       tokens.push(token);
-      ownerOfToken.set(token, snap.id);
+      ownerOfToken.set(token, uid);
     }
-  }
+  });
   if (tokens.length === 0) return;
 
   // sendEachForMulticast accepts at most 500 tokens per call.
@@ -74,19 +91,24 @@ async function pushToUsers(uids: string[], push: Push): Promise<void> {
         code === "messaging/invalid-registration-token"
       ) {
         const uid = ownerOfToken.get(batch[idx]);
-        if (uid) {
-          stale.push(
-            db.collection("users").doc(uid).update({
-              fcmToken: FieldValue.delete(),
-            }),
-          );
-        }
+        if (uid) stale.push(clearToken(uid, batch[idx]));
       } else {
         logger.warn("FCM send failed", { code, message: r.error?.message });
       }
     });
     await Promise.all(stale);
   }
+}
+
+/** Removes a dead token from wherever it is stored, unless it has since changed. */
+async function clearToken(uid: string, token: string): Promise<void> {
+  const refs = [privateAccount(uid), db.collection("users").doc(uid)];
+  await db.runTransaction(async (tx) => {
+    const snaps = await tx.getAll(...refs);
+    snaps.forEach((snap, i) => {
+      if (snap.get("fcmToken") === token) tx.update(refs[i], { fcmToken: FieldValue.delete() });
+    });
+  });
 }
 
 /** Body text for a chat message: "<name>: <text>" or "<name> sent an image". */
@@ -248,3 +270,63 @@ export const deleteOutdatedEvents = onSchedule(
     logger.info(`Deleted ${deleted} outdated events`);
   },
 );
+
+/** Points a member earns for attending one group event. */
+export const POINTS_PER_EVENT = 9;
+
+function uidSet(list: unknown): Set<string> {
+  return new Set(Array.isArray(list) ? list.filter((u): u is string => typeof u === "string") : []);
+}
+
+/**
+ * Leaderboard points for group events. The organiser ticks attendees in the
+ * event's attendanceList; this awards POINTS_PER_EVENT once per attendee and
+ * event, and takes them back if the attendee is unticked. A marker doc
+ * (groups/{g}/events/{e}/pointAwards/{uid}) records each award, so a retried
+ * or duplicated trigger never counts twice. Clients cannot change
+ * participationPoints (firestore.rules).
+ */
+export const onGroupEventAttendanceChanged = onDocumentUpdated(
+  "groups/{groupId}/events/{eventId}",
+  async (event) => {
+    const before = uidSet(event.data?.before.get("attendanceList"));
+    const after = uidSet(event.data?.after.get("attendanceList"));
+    const changed = [...after, ...before].filter((u) => before.has(u) !== after.has(u));
+    if (changed.length === 0) return;
+
+    const { groupId, eventId } = event.params;
+    const eventRef = db.collection("groups").doc(groupId).collection("events").doc(eventId);
+    for (const uid of new Set(changed)) {
+      await settlePoints(groupId, eventRef, uid);
+    }
+  },
+);
+
+/**
+ * Makes uid's award for one event match the event as it is now: awarded if
+ * they are in attendanceList (and on the group's leaderboard), not otherwise.
+ * Reads the current event inside the transaction, so out-of-order triggers
+ * still end in the right state.
+ */
+async function settlePoints(
+  groupId: string,
+  eventRef: FirebaseFirestore.DocumentReference,
+  uid: string,
+): Promise<void> {
+  const boardRef = db.collection("groups").doc(groupId).collection("leaderboard").doc(uid);
+  const markerRef = eventRef.collection("pointAwards").doc(uid);
+  await db.runTransaction(async (tx) => {
+    const [ev, board, marker] = await tx.getAll(eventRef, boardRef, markerRef);
+    const shouldHave = ev.exists && uidSet(ev.get("attendanceList")).has(uid) && board.exists;
+    if (shouldHave && !marker.exists) {
+      tx.update(boardRef, { participationPoints: FieldValue.increment(POINTS_PER_EVENT) });
+      tx.create(markerRef, { points: POINTS_PER_EVENT, awardedAt: FieldValue.serverTimestamp() });
+    } else if (!shouldHave && marker.exists && ev.exists) {
+      // An event deleted after it ended keeps its points: only an untick removes them.
+      if (board.exists) {
+        tx.update(boardRef, { participationPoints: FieldValue.increment(-POINTS_PER_EVENT) });
+      }
+      tx.delete(markerRef);
+    }
+  });
+}

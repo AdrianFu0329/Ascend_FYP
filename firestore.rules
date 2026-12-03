@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Starter rules for Ascend, written against the app's current write paths.
+// Security rules for Ascend. Tests: rules-tests/ (README there).
 // Cloud Functions use the Admin SDK and are not bound by these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -37,17 +37,36 @@ service cloud.firestore {
         get(/databases/$(database)/documents/group_chats/$(chatId)).data.memberMap;
     }
 
+    // Fields that belong in users/{uid}/private/account, never on the public profile.
+    function privateFields() {
+      return ['email', 'fcmToken'];
+    }
+    // The update may remove private fields (migration) but not add or change them.
+    function keepsPrivateFieldsOff() {
+      let diff = request.resource.data.diff(resource.data);
+      return !diff.addedKeys().hasAny(privateFields())
+        && !diff.changedKeys().hasAny(privateFields());
+    }
+
     // ---------- users ----------
     match /users/{uid} {
-      // Profiles are visible to signed-in users. NOTE: this still exposes
-      // email and fcmToken; move those under users/{uid}/private next.
+      // Public profile, visible to signed-in users. Email and FCM token live
+      // in private/account below.
       allow read: if signedIn();
-      allow create: if isSelf(uid);
-      // Owner edits anything; anyone else may only follow/unfollow (add or
-      // remove their own uid in `followers`).
-      allow update: if isSelf(uid)
-        || (signedIn() && changesOnly(['followers']) && togglesOnlySelf('followers'));
+      allow create: if isSelf(uid)
+        && !request.resource.data.keys().hasAny(privateFields());
+      // Owner edits anything public; anyone else may only follow/unfollow
+      // (add or remove their own uid in `followers`).
+      allow update: if keepsPrivateFieldsOff() && (isSelf(uid)
+        || (signedIn() && changesOnly(['followers']) && togglesOnlySelf('followers')));
       allow delete: if false;
+
+      // Only the owner, and the Cloud Functions, see these.
+      match /private/account {
+        allow read, delete: if isSelf(uid);
+        allow create, update: if isSelf(uid)
+          && request.resource.data.keys().hasOnly(['email', 'fcmToken']);
+      }
 
       // Direct chats: one copy per participant, keyed by "<sender>_<receiver>".
       match /chats/{chatId} {
@@ -130,17 +149,16 @@ service cloud.firestore {
           && (resource.data.userId == request.auth.uid || isGroupOwner(groupId));
       }
 
+      // Points are awarded only by the onGroupEventAttendanceChanged Cloud
+      // Function; the owner adds members with 0 points and may edit the rest.
       match /leaderboard/{memberId} {
         allow read: if signedIn();
-        allow create, delete: if isGroupOwner(groupId);
-        // The owner edits freely. A member marking attendance on their event
-        // may only add the app's 9 points. TODO: award points from a Cloud
-        // Function so members cannot call this directly.
+        allow create: if isGroupOwner(groupId)
+          && request.resource.data.participationPoints == 0;
         allow update: if isGroupOwner(groupId)
-          || (isGroupMember(groupId)
-              && changesOnly(['participationPoints'])
-              && request.resource.data.participationPoints
-                 == resource.data.participationPoints + 9);
+          && !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['participationPoints']);
+        allow delete: if isGroupOwner(groupId);
       }
     }
 

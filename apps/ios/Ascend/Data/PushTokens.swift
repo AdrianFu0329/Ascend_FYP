@@ -1,7 +1,7 @@
 @preconcurrency import FirebaseFirestore
 @preconcurrency import FirebaseMessaging
 
-/// Keeps users/{uid}.fcmToken pointing at this device, which is where the
+/// Keeps users/{uid}/private/account.fcmToken pointing at this device, which is where the
 /// Cloud Functions (functions/src/index.ts) send pushes.
 @MainActor
 final class PushTokens {
@@ -16,10 +16,10 @@ final class PushTokens {
     }
 
     func save(uid: String, token: String) async throws {
-        try await db.collection("users").document(uid).updateData(["fcmToken": token])
+        try await UserProfiles.account(db, uid: uid).setData(["fcmToken": token], merge: true)
     }
 
     func clear(uid: String) async throws {
-        try await db.collection("users").document(uid).updateData(["fcmToken": FieldValue.delete()])
+        try await UserProfiles.account(db, uid: uid).setData(["fcmToken": FieldValue.delete()], merge: true)
     }
 }

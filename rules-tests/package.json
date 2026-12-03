@@ -1,0 +1,14 @@
+{
+  "name": "ascend-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pretest": "npm --prefix ../functions run build",
+    "test": "firebase emulators:exec --project demo-ascend --only firestore,functions,auth \"node --test --test-concurrency=1 'test/*.test.mjs'\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.0",
+    "firebase": "^12.0.0",
+    "firebase-admin": "^14.5.1"
+  }
+}
